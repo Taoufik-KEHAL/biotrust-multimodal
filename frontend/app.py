@@ -47,9 +47,6 @@ with st.sidebar:
     else:
         st.error(sante.erreur)
 
-    st.caption("Pas de caméra ni de micro : uniquement des jeux de données de recherche "
-               "(LFW, LibriSpeech). Aucun échantillon n'est conservé par le frontend.")
-
 st.title("🔐 Contrôle d'accès biométrique")
 st.caption("Laboratoire pharmaceutique — visage + voix")
 if demo:
@@ -115,17 +112,23 @@ with onglet_enrolement:
     st.caption("Réservé à l'agent d'enrôlement (rôle « securite »). "
                "L'employé a reçu la notice d'information avant l'enrôlement.")
 
+    visage, voix = capture("enr", echantillon_defaut=1)
+
     col1, col2 = st.columns(2)
-    employe_id = col1.text_input("Identifiant employé", key="enr_id")
-    nom = col2.text_input("Nom", key="enr_nom")
+    if st.session_state.get("enr_src") == "Jeu de test":
+        # Identité dérivée du sujet virtuel : pseudonyme, jamais le nom réel de la personne LFW.
+        sujet = st.session_state["enr_sujet"]
+        employe_id = sujet
+        nom = sujet.replace("sujet_", "Sujet ")
+        col1.text_input("Identifiant employé", value=employe_id, disabled=True,
+                        key=f"enr_id_{sujet}")
+        col2.text_input("Nom", value=nom, disabled=True, key=f"enr_nom_{sujet}")
+    else:
+        employe_id = col1.text_input("Identifiant employé", key="enr_id")
+        nom = col2.text_input("Nom", key="enr_nom")
     role = st.selectbox("Rôle", ROLES, key="enr_role")
     information = st.checkbox("L'employé a été informé (finalité, conservation, droits, "
                               "méthode alternative)", key="enr_info")
-
-    visage, voix = capture("enr", echantillon_defaut=1)
-    if sujets_de_test():
-        st.caption("Jeu de test : utilisez le nom du sujet (ex. sujet_01) comme identifiant, "
-                   "et l'échantillon 1 pour l'enrôlement.")
 
     pret = all([employe_id, nom, information, visage, voix])
     if st.button("Enrôler", type="primary", disabled=not pret, key="enr_btn"):
@@ -146,7 +149,7 @@ with onglet_acces:
     st.subheader("Demander l'accès à une zone")
 
     col1, col2 = st.columns(2)
-    acc_id = col1.text_input("Identifiant employé", key="acc_id")
+    acc_id = col1.text_input("Identifiant employé", key="acc_id", placeholder="ex. sujet_01")
     zone = col2.selectbox("Zone", list(ZONES), format_func=ZONES.get, key="acc_zone")
 
     methode = st.radio("Méthode", ["Biométrique (visage + voix)",
