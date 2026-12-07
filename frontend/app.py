@@ -8,9 +8,14 @@ sujet) : il doit montrer l'enrôlement, l'accès accordé, l'accès refusé, la 
 le rejeu bloqué et le journal d'audit.
 """
 
+from pathlib import Path
+
 import pandas as pd
 import streamlit as st
 from api_client import ApiClient
+
+# Jeux de données de test générés par tests/fixtures/download.py (exclus de Git).
+FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
 
 ROLES = ["operateur", "technicien", "pharmacien", "securite"]
 ZONES = {
@@ -42,8 +47,8 @@ with st.sidebar:
     else:
         st.error(sante.erreur)
 
-    st.caption("Aucune image ni aucun enregistrement n'est conservé par le frontend : "
-               "ils sont envoyés à l'API puis oubliés.")
+    st.caption("Pas de caméra ni de micro : uniquement des jeux de données de recherche "
+               "(LFW, LibriSpeech). Aucun échantillon n'est conservé par le frontend.")
 
 st.title("🔐 Contrôle d'accès biométrique")
 st.caption("Laboratoire pharmaceutique — visage + voix")
@@ -55,23 +60,51 @@ def afficher_erreur(reponse) -> None:
     st.error(f"Erreur {reponse.statut} : {reponse.erreur}")
 
 
-def capture_voix(cle: str) -> bytes | None:
-    """Enregistrement micro si disponible, sinon import d'un fichier .wav."""
-    if hasattr(st, "audio_input"):
-        audio = st.audio_input("Voix : lisez la phrase affichée", key=f"{cle}_micro")
-    else:
-        audio = None
-    fichier = st.file_uploader("… ou importer un fichier .wav", type=["wav"], key=f"{cle}_wav")
-    source = audio or fichier
-    return source.getvalue() if source else None
+def sujets_de_test() -> list[str]:
+    """Sujets virtuels disponibles (visage ET voix présents)."""
+    if not (FIXTURES / "visage").is_dir() or not (FIXTURES / "voix").is_dir():
+        return []
+    visages = {p.name for p in (FIXTURES / "visage").iterdir() if p.is_dir()}
+    voix = {p.name for p in (FIXTURES / "voix").iterdir() if p.is_dir()}
+    return sorted(visages & voix)
 
 
-def capture_visage(cle: str) -> bytes | None:
-    photo = st.camera_input("Visage : regardez la caméra", key=f"{cle}_cam")
-    fichier = st.file_uploader("… ou importer une photo", type=["jpg", "jpeg", "png"],
-                               key=f"{cle}_img")
-    source = photo or fichier
-    return source.getvalue() if source else None
+def echantillons(sujet: str) -> list[int]:
+    numeros = {int(p.stem) for p in (FIXTURES / "visage" / sujet).glob("*.jpg")}
+    numeros &= {int(p.stem) for p in (FIXTURES / "voix" / sujet).glob("*.wav")}
+    return sorted(numeros)
+
+
+def capture(cle: str, echantillon_defaut: int) -> tuple[bytes | None, bytes | None]:
+    """Renvoie (visage, voix) depuis le jeu de test ou des fichiers importés.
+
+    Pas de capture en direct (caméra, micro) : le prototype ne traite jamais les données
+    biométriques réelles des personnes présentes (Privacy by Design, minimisation).
+    """
+    sujets = sujets_de_test()
+    sources = ["Jeu de test", "Fichiers"] if sujets else ["Fichiers"]
+    source = st.radio("Source des échantillons", sources, horizontal=True, key=f"{cle}_src")
+
+    if source == "Jeu de test":
+        c1, c2 = st.columns(2)
+        sujet = c1.selectbox("Sujet de test", sujets, key=f"{cle}_sujet")
+        numeros = echantillons(sujet)
+        index = numeros.index(echantillon_defaut) if echantillon_defaut in numeros else 0
+        numero = c2.selectbox("Échantillon", numeros, index=index, key=f"{cle}_num")
+        chemin_visage = FIXTURES / "visage" / sujet / f"{numero}.jpg"
+        chemin_voix = FIXTURES / "voix" / sujet / f"{numero}.wav"
+        c1, c2 = st.columns([1, 2])
+        c1.image(str(chemin_visage), width=120)
+        c2.audio(str(chemin_voix))
+        st.caption(f"{sujet} : visage LFW + voix LibriSpeech (sujet virtuel), "
+                   f"échantillon {numero}. Voir tests/fixtures/sujets.csv.")
+        return chemin_visage.read_bytes(), chemin_voix.read_bytes()
+
+    if not sujets:
+        st.caption("Jeu de test absent : lancez `python tests/fixtures/download.py`.")
+    photo = st.file_uploader("Photo du visage", type=["jpg", "jpeg", "png"], key=f"{cle}_img")
+    audio = st.file_uploader("Enregistrement de la voix (.wav)", type=["wav"], key=f"{cle}_wav")
+    return (photo.getvalue() if photo else None, audio.getvalue() if audio else None)
 
 
 onglet_enrolement, onglet_acces, onglet_audit = st.tabs(["Enrôlement", "Accès", "Audit"])
@@ -89,9 +122,10 @@ with onglet_enrolement:
     information = st.checkbox("L'employé a été informé (finalité, conservation, droits, "
                               "méthode alternative)", key="enr_info")
 
-    visage = capture_visage("enr")
-    st.markdown("**Phrase à lire :** « Je demande l'accès au laboratoire. »")
-    voix = capture_voix("enr")
+    visage, voix = capture("enr", echantillon_defaut=1)
+    if sujets_de_test():
+        st.caption("Jeu de test : utilisez le nom du sujet (ex. sujet_01) comme identifiant, "
+                   "et l'échantillon 1 pour l'enrôlement.")
 
     pret = all([employe_id, nom, information, visage, voix])
     if st.button("Enrôler", type="primary", disabled=not pret, key="enr_btn"):
@@ -120,9 +154,10 @@ with onglet_acces:
                        horizontal=True, key="acc_methode")
 
     if methode.startswith("Biométrique"):
-        acc_visage = capture_visage("acc")
-        st.markdown("**Phrase à lire :** « Je demande l'accès au laboratoire. »")
-        acc_voix = capture_voix("acc")
+        acc_visage, acc_voix = capture("acc", echantillon_defaut=2)
+        if sujets_de_test():
+            st.caption("Authentique : même sujet que l'identifiant, échantillon 2 à 5. "
+                       "Imposteur : choisissez un autre sujet.")
         pret = bool(acc_id and acc_visage and acc_voix)
 
         if st.button("Vérifier", type="primary", disabled=not pret, key="acc_btn"):
@@ -180,7 +215,7 @@ with onglet_audit:
         if not r.ok:
             afficher_erreur(r)
         elif r.donnees:
-            st.dataframe(pd.DataFrame(r.donnees), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(r.donnees), width="stretch", hide_index=True)
         else:
             st.caption("Journal vide.")
 
