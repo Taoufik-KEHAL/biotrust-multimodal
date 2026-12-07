@@ -68,9 +68,9 @@ tâche, une pull request relue par au moins un membre.
 
 | Rôle | Membre | Périmètre |
 |------|--------|-----------|
-| P1 | | Modalité visage, évaluation visage |
-| P2 | | Modalité voix, fusion et décision, évaluation voix et fusion |
-| P3 | | API REST, sécurité, stockage, audit |
+| P1 | Zoubeir AOUCHAR| Modalité visage, évaluation visage |
+| P2 | Sara S'BIKA | Modalité voix, fusion et décision, évaluation voix et fusion |
+| P3 | Kawtar OUBRAIMI| API REST, sécurité, stockage, audit |
 | P4 | Taoufik Kehal | Dépôt GitHub, CI, frontend, tests, documentation |
 
 Détail : [docs/ROLES.md](docs/ROLES.md).
