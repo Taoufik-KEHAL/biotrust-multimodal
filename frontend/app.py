@@ -1,22 +1,199 @@
 """P4 : interface Streamlit de démonstration (3 onglets).
 
-Lancer : streamlit run frontend/app.py
+Lancer depuis la racine du dépôt :
+    streamlit run frontend/app.py
+
+Le frontend n'est pas évalué sur son design mais sur sa pertinence fonctionnelle (section 6 du
+sujet) : il doit montrer l'enrôlement, l'accès accordé, l'accès refusé, la méthode alternative,
+le rejeu bloqué et le journal d'audit.
 """
 
+import pandas as pd
 import streamlit as st
+from api_client import ApiClient
 
-API_URL = "http://127.0.0.1:8000"
+ROLES = ["operateur", "technicien", "pharmacien", "securite"]
+ZONES = {
+    "Z1": "Z1 Bureaux (non biométrique)",
+    "Z2": "Z2 Production",
+    "Z3": "Z3 Contrôle qualité / R&D",
+    "Z4": "Z4 Stock sensible",
+}
 
-st.set_page_config(page_title="biotrust-multimodal", layout="centered")
-st.title("Contrôle d'accès biométrique — laboratoire")
+st.set_page_config(page_title="biotrust-multimodal", page_icon="🔐", layout="centered")
+
+# ---------------------------------------------------------------- configuration
+with st.sidebar:
+    st.header("Configuration")
+    base_url = st.text_input("URL de l'API", "http://127.0.0.1:8000")
+    demo = st.toggle("Mode démo (API simulée)", value=True,
+                     help="Simule les réponses tant que les routes du backend renvoient 501.")
+    jeton = st.text_input("Jeton d'administration (optionnel)", type="password")
+
+    cle = (base_url, demo, jeton)
+    if st.session_state.get("cle_client") != cle:
+        st.session_state.client = ApiClient(base_url, demo, jeton or None)
+        st.session_state.cle_client = cle
+    client: ApiClient = st.session_state.client
+
+    sante = client.sante()
+    if sante.ok:
+        st.success("API disponible" + (" (démo)" if demo else ""))
+    else:
+        st.error(sante.erreur)
+
+    st.caption("Aucune image ni aucun enregistrement n'est conservé par le frontend : "
+               "ils sont envoyés à l'API puis oubliés.")
+
+st.title("🔐 Contrôle d'accès biométrique")
+st.caption("Laboratoire pharmaceutique — visage + voix")
+if demo:
+    st.info("Mode démo actif : les réponses sont simulées.", icon="🧪")
+
+
+def afficher_erreur(reponse) -> None:
+    st.error(f"Erreur {reponse.statut} : {reponse.erreur}")
+
+
+def capture_voix(cle: str) -> bytes | None:
+    """Enregistrement micro si disponible, sinon import d'un fichier .wav."""
+    if hasattr(st, "audio_input"):
+        audio = st.audio_input("Voix : lisez la phrase affichée", key=f"{cle}_micro")
+    else:
+        audio = None
+    fichier = st.file_uploader("… ou importer un fichier .wav", type=["wav"], key=f"{cle}_wav")
+    source = audio or fichier
+    return source.getvalue() if source else None
+
+
+def capture_visage(cle: str) -> bytes | None:
+    photo = st.camera_input("Visage : regardez la caméra", key=f"{cle}_cam")
+    fichier = st.file_uploader("… ou importer une photo", type=["jpg", "jpeg", "png"],
+                               key=f"{cle}_img")
+    source = photo or fichier
+    return source.getvalue() if source else None
+
 
 onglet_enrolement, onglet_acces, onglet_audit = st.tabs(["Enrôlement", "Accès", "Audit"])
 
+# ---------------------------------------------------------------- Enrôlement
 with onglet_enrolement:
-    st.info("À implémenter : photo + enregistrement vocal -> POST /enroll")
+    st.subheader("Enrôler un employé")
+    st.caption("Réservé à l'agent d'enrôlement (rôle « securite »). "
+               "L'employé a reçu la notice d'information avant l'enrôlement.")
 
+    col1, col2 = st.columns(2)
+    employe_id = col1.text_input("Identifiant employé", key="enr_id")
+    nom = col2.text_input("Nom", key="enr_nom")
+    role = st.selectbox("Rôle", ROLES, key="enr_role")
+    information = st.checkbox("L'employé a été informé (finalité, conservation, droits, "
+                              "méthode alternative)", key="enr_info")
+
+    visage = capture_visage("enr")
+    st.markdown("**Phrase à lire :** « Je demande l'accès au laboratoire. »")
+    voix = capture_voix("enr")
+
+    pret = all([employe_id, nom, information, visage, voix])
+    if st.button("Enrôler", type="primary", disabled=not pret, key="enr_btn"):
+        ch = client.challenge()
+        if not ch.ok:
+            afficher_erreur(ch)
+        else:
+            r = client.enroler(ch.donnees["nonce"], employe_id, nom, role, visage, voix)
+            if r.ok:
+                st.success(f"Employé {employe_id} enrôlé ({role}).")
+            else:
+                afficher_erreur(r)
+    if not pret:
+        st.caption("Remplissez tous les champs, cochez l'information et capturez visage + voix.")
+
+# ---------------------------------------------------------------- Accès
 with onglet_acces:
-    st.info("À implémenter : POST /challenge puis POST /verify")
+    st.subheader("Demander l'accès à une zone")
 
+    col1, col2 = st.columns(2)
+    acc_id = col1.text_input("Identifiant employé", key="acc_id")
+    zone = col2.selectbox("Zone", list(ZONES), format_func=ZONES.get, key="acc_zone")
+
+    methode = st.radio("Méthode", ["Biométrique (visage + voix)",
+                                   "Alternative (sans biométrie)"],
+                       horizontal=True, key="acc_methode")
+
+    if methode.startswith("Biométrique"):
+        acc_visage = capture_visage("acc")
+        st.markdown("**Phrase à lire :** « Je demande l'accès au laboratoire. »")
+        acc_voix = capture_voix("acc")
+        pret = bool(acc_id and acc_visage and acc_voix)
+
+        if st.button("Vérifier", type="primary", disabled=not pret, key="acc_btn"):
+            ch = client.challenge()
+            if not ch.ok:
+                afficher_erreur(ch)
+            else:
+                st.session_state.dernier_nonce = ch.donnees["nonce"]
+                r = client.verifier(ch.donnees["nonce"], acc_id, zone, acc_visage, acc_voix)
+                if not r.ok:
+                    afficher_erreur(r)
+                else:
+                    d = r.donnees
+                    if d.get("acces_accorde"):
+                        st.success(f"✅ Accès accordé — {ZONES[zone]}")
+                    else:
+                        st.error(f"⛔ {d.get('motif') or 'Accès refusé.'}")
+                    if d.get("score_fusionne") is not None:
+                        c1, c2, c3 = st.columns(3)
+                        c1.metric("Score visage", f"{d['score_visage']:.2f}")
+                        c2.metric("Score voix", f"{d['score_voix']:.2f}")
+                        c3.metric("Score fusionné", f"{d['score_fusionne']:.2f}")
+
+        with st.expander("Démonstration : attaque par rejeu"):
+            st.caption("Renvoie la dernière requête avec le même nonce : "
+                       "le système doit la refuser.")
+            nonce = st.session_state.get("dernier_nonce")
+            if st.button("Rejouer la dernière requête", disabled=not (nonce and pret),
+                         key="rejeu_btn"):
+                r = client.verifier(nonce, acc_id, zone, acc_visage, acc_voix)
+                if r.ok and not r.donnees.get("acces_accorde"):
+                    st.success("Rejeu bloqué : la requête a été refusée.")
+                elif r.ok:
+                    st.error("⚠️ Rejeu accepté : la protection anti-rejeu ne fonctionne pas.")
+                else:
+                    st.success(f"Rejeu bloqué ({r.statut}) : {r.erreur}")
+    else:
+        st.caption("Pour les employés qui ne peuvent pas ou ne veulent pas utiliser la biométrie. "
+                   "Pour Z3 et Z4, une validation du pharmacien responsable est requise.")
+        st.text_input("Mot de passe", type="password", key="alt_mdp")
+        st.button("Se connecter", disabled=True, key="alt_btn",
+                  help="Route à définir avec P3 (méthode alternative, bcrypt).")
+        st.warning("Route de la méthode alternative à définir avec P3.")
+
+# ---------------------------------------------------------------- Audit
 with onglet_audit:
-    st.info("À implémenter : GET /logs (rôle auditeur)")
+    st.subheader("Journal d'audit")
+    st.caption("Réservé aux rôles « auditeur » et « securite ». Identifiants pseudonymisés.")
+
+    if st.button("Actualiser", key="audit_btn"):
+        st.session_state.journal = client.journal()
+
+    r = st.session_state.get("journal")
+    if r is not None:
+        if not r.ok:
+            afficher_erreur(r)
+        elif r.donnees:
+            st.dataframe(pd.DataFrame(r.donnees), use_container_width=True, hide_index=True)
+        else:
+            st.caption("Journal vide.")
+
+    st.divider()
+    st.subheader("Révoquer un employé")
+    st.caption("Suppression définitive des descripteurs biométriques "
+               "(départ, droit à l'effacement).")
+    rev_id = st.text_input("Identifiant employé", key="rev_id")
+    confirmation = st.checkbox("Je confirme la suppression définitive", key="rev_conf")
+    if st.button("Révoquer", type="secondary", disabled=not (rev_id and confirmation),
+                 key="rev_btn"):
+        r = client.revoquer(rev_id)
+        if r.ok:
+            st.success(f"Employé {rev_id} révoqué : descripteurs supprimés.")
+        else:
+            afficher_erreur(r)

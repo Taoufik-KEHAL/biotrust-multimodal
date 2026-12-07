@@ -1,6 +1,7 @@
 -r backend/requirements.txt
 pytest>=8.0
 httpx>=0.27
+requests>=2.32   # client du frontend (tests/unit/test_frontend_client.py)
 ruff>=0.5
 bandit>=1.7
 pip-audit>=2.7
