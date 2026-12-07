@@ -1,0 +1,37 @@
+# Propriétaires du code : GitHub demande automatiquement leur relecture.
+# Le dernier motif qui correspond l'emporte. On désigne le RELECTEUR de chaque zone.
+#
+# P1 Zoubeir AOUCHAR  @zoubeiraouchar13-creator  visage, évaluation visage
+# P2 Sara S'BIKA      @sbikasara-cloud           voix, fusion, décision, évaluation voix et fusion
+# P3 Kawtar OUBRAIMI  @oubraimikawtar            API, sécurité, stockage, audit
+# P4 Taoufik Kehal    @Taoufik-KEHAL             dépôt, CI, frontend, tests, documentation
+
+# Par défaut : P4
+*                                       @Taoufik-KEHAL
+
+# Code de P1 (visage) -> relu par P2
+/backend/app/biometrics/face/           @sbikasara-cloud
+/evaluation/eval_face.py                @sbikasara-cloud
+
+# Code de P2 (voix, décision) -> relu par P1
+/backend/app/biometrics/voice/          @zoubeiraouchar13-creator
+/backend/app/decision/                  @zoubeiraouchar13-creator
+/evaluation/eval_voice.py               @zoubeiraouchar13-creator
+/evaluation/eval_fusion.py              @zoubeiraouchar13-creator
+
+# Contrat commun visage / voix -> P1 ou P2
+/backend/app/biometrics/interfaces.py   @zoubeiraouchar13-creator @sbikasara-cloud
+
+# Code de P3 (API, sécurité, stockage, audit) -> relu par P4
+/backend/app/api/                       @Taoufik-KEHAL
+/backend/app/security/                  @Taoufik-KEHAL
+/backend/app/storage/                   @Taoufik-KEHAL
+/backend/app/audit/                     @Taoufik-KEHAL
+
+# Code de P4 (CI, frontend, tests, docs) -> relu par P3
+/.github/                               @oubraimikawtar
+/frontend/                              @oubraimikawtar
+/tests/                                 @oubraimikawtar
+/docs/                                  @oubraimikawtar
+/README.md                              @oubraimikawtar
+/CONTRIBUTING.md                        @oubraimikawtar
