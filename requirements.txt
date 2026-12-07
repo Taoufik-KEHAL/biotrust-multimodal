@@ -1,0 +1,3 @@
+# Référence globale : dépendances backend + frontend
+-r backend/requirements.txt
+-r frontend/requirements.txt

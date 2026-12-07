@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Secrets : clé Fernet, .env
+.env
+backend/secrets/*
+!backend/secrets/.gitkeep
+*.key
+*.pem
+
+# Base SQLite (descripteurs chiffrés + journal)
+backend/data/*
+!backend/data/.gitkeep
+*.db
+
+# Données biométriques de test : jamais dans Git
+tests/fixtures/*
+!tests/fixtures/.gitkeep
+!tests/fixtures/README.md
+
+# Modèles volumineux
+*.dat
+*.pt
+*.onnx
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

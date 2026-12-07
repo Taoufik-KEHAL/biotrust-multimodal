@@ -1,1 +1,76 @@
 # biotrust-multimodal
+
+Système de contrôle d'accès biométrique multimodal (**visage + voix**) pour un laboratoire
+pharmaceutique. Projet final du module **Confiance Numérique et Accès Biométrique**,
+Master SDIA, ENSET Mohammedia.
+
+## Architecture
+
+```
+backend/app/
+  api/          P3   routes REST : /challenge, /enroll, /verify, /logs, /employe/{id}
+  biometrics/   P1+P2 interfaces.py (contrat commun), face/ (P1), voice/ (P2)
+  decision/     P2   fusion des scores (0.6 visage + 0.4 voix), politique zone + rôle
+  security/     P3   Fernet, bcrypt, anti-rejeu, RBAC
+  storage/      P3   SQLite (2 tables)
+  audit/        P3   journal des événements
+evaluation/     P1+P2 FAR / FRR / EER par modalité et fusion
+frontend/       P4   Streamlit (Enrôlement, Accès, Audit)
+tests/          P4   tests unitaires (CI) + scénario de démo
+docs/           P4   cas d'usage, architecture, risques, conformité, AIPD, conservation
+```
+
+## Installation
+
+Prérequis : Python 3.11+
+
+```bash
+git clone https://github.com/Taoufik-KEHAL/biotrust-multimodal.git
+cd biotrust-multimodal
+python -m venv .venv
+source .venv/bin/activate          # Windows : .venv\Scripts\activate
+pip install -r requirements-dev.txt -r frontend/requirements.txt
+```
+
+## Exécution
+
+```bash
+# Backend
+cd backend && uvicorn app.main:app --reload     # http://127.0.0.1:8000/docs
+
+# Frontend (autre terminal, à la racine)
+streamlit run frontend/app.py
+```
+
+La base `backend/data/bio.db` et la clé `backend/secrets/secret.key` sont créées
+automatiquement au premier lancement. Elles sont exclues de Git.
+
+## Tests et qualité
+
+À lancer depuis la racine :
+
+```bash
+pytest tests/unit        # tests unitaires
+ruff check .             # lint
+bandit -r backend/app    # analyse de sécurité
+python tests/scenario_demo.py   # scénario de démo (fixtures locales requises)
+```
+
+La CI (GitHub Actions) exécute ces contrôles à chaque pull request et refuse tout
+fichier `.db`, `.key`, image ou audio commité.
+
+## Règles de travail
+
+Voir [CONTRIBUTING.md](CONTRIBUTING.md) : jamais de push direct sur `main`, une branche par
+tâche, une pull request relue par au moins un membre.
+
+## Équipe
+
+| Rôle | Membre | Périmètre |
+|------|--------|-----------|
+| P1 | | Modalité visage, évaluation visage |
+| P2 | | Modalité voix, fusion et décision, évaluation voix et fusion |
+| P3 | | API REST, sécurité, stockage, audit |
+| P4 | Taoufik Kehal | Dépôt GitHub, CI, frontend, tests, documentation |
+
+Détail : [docs/ROLES.md](docs/ROLES.md).
