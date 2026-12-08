@@ -1,14 +1,17 @@
 """P3 : connexion SQLite et CRUD (2 tables : employes, logs)."""
+
 import sqlite3
+
 from app.config import settings
+
 
 def init_db():
     chemin_db = settings.db_path
     chemin_db.parent.mkdir(parents=True, exist_ok=True)
-    
+
     conn = sqlite3.connect(chemin_db)
     cursor = conn.cursor()
-    
+
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS employes (
             id TEXT PRIMARY KEY,
@@ -21,7 +24,7 @@ def init_db():
             cree_le TEXT DEFAULT CURRENT_TIMESTAMP
         )
     """)
-    
+
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS logs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,15 +39,22 @@ def init_db():
     conn.commit()
     conn.close()
 
-def ajouter_employe(id, nom, role, encoding_visage_chiffre=None, mfcc_voix_chiffre=None, password_hash=None):
+
+def ajouter_employe(
+    id, nom, role, encoding_visage_chiffre=None, mfcc_voix_chiffre=None, password_hash=None
+):
     conn = sqlite3.connect(settings.db_path)
     cursor = conn.cursor()
-    cursor.execute("""
+    cursor.execute(
+        """
         INSERT INTO employes (id, nom, role, encoding_visage_chiffre, mfcc_voix_chiffre, password_hash, actif)
         VALUES (?, ?, ?, ?, ?, ?, 1)
-    """, (id, nom, role, encoding_visage_chiffre, mfcc_voix_chiffre, password_hash))
+    """,
+        (id, nom, role, encoding_visage_chiffre, mfcc_voix_chiffre, password_hash),
+    )
     conn.commit()
     conn.close()
+
 
 def get_employe(id):
     conn = sqlite3.connect(settings.db_path)
@@ -55,38 +65,63 @@ def get_employe(id):
     if row is None:
         return None
     return {
-        "id": row[0], "nom": row[1], "role": row[2],
-        "encoding_visage_chiffre": row[3], "mfcc_voix_chiffre": row[4],
-        "password_hash": row[5], "actif": bool(row[6]), "cree_le": row[7],
+        "id": row[0],
+        "nom": row[1],
+        "role": row[2],
+        "encoding_visage_chiffre": row[3],
+        "mfcc_voix_chiffre": row[4],
+        "password_hash": row[5],
+        "actif": bool(row[6]),
+        "cree_le": row[7],
     }
+
 
 def revoquer_employe(id):
     conn = sqlite3.connect(settings.db_path)
     cursor = conn.cursor()
-    cursor.execute("""
+    cursor.execute(
+        """
         UPDATE employes SET actif = 0, encoding_visage_chiffre = NULL, mfcc_voix_chiffre = NULL WHERE id = ?
-    """, (id,))
+    """,
+        (id,),
+    )
     conn.commit()
     conn.close()
+
 
 def ajouter_log(employe_id, action, zone, resultat, details=None):
     conn = sqlite3.connect(settings.db_path)
     cursor = conn.cursor()
-    cursor.execute("""
+    cursor.execute(
+        """
         INSERT INTO logs (employe_id, action, zone, resultat, details) VALUES (?, ?, ?, ?, ?)
-    """, (employe_id, action, zone, resultat, details))
+    """,
+        (employe_id, action, zone, resultat, details),
+    )
     conn.commit()
     conn.close()
+
 
 def get_logs(limite=100):
     conn = sqlite3.connect(settings.db_path)
     cursor = conn.cursor()
-    cursor.execute("""
+    cursor.execute(
+        """
         SELECT id, employe_id, timestamp, action, zone, resultat, details FROM logs ORDER BY id DESC LIMIT ?
-    """, (limite,))
+    """,
+        (limite,),
+    )
     rows = cursor.fetchall()
     conn.close()
     return [
-        {"id": r[0], "employe_id": r[1], "timestamp": r[2], "action": r[3], "zone": r[4], "resultat": r[5], "details": r[6]}
+        {
+            "id": r[0],
+            "employe_id": r[1],
+            "timestamp": r[2],
+            "action": r[3],
+            "zone": r[4],
+            "resultat": r[5],
+            "details": r[6],
+        }
         for r in rows
     ]

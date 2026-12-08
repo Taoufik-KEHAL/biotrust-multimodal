@@ -2,9 +2,11 @@
 
 import bcrypt
 
+
 def hasher_password(password: str) -> str:
     sel = bcrypt.gensalt()
     return bcrypt.hashpw(password.encode("utf-8"), sel).decode("utf-8")
+
 
 def verifier_password(password: str, hash_stocke: str) -> bool:
     try:

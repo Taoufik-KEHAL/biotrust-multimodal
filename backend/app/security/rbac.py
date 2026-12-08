@@ -11,8 +11,10 @@ NIVEAUX_AUTH = {
     "zone_B": ["visage", "voix"],
 }
 
+
 def verifier_acces(role: str, zone: str) -> bool:
     return zone in PERMISSIONS.get(role, [])
+
 
 def get_niveau_auth(zone: str) -> list[str]:
     return NIVEAUX_AUTH.get(zone, [])
