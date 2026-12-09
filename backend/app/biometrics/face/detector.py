@@ -71,12 +71,18 @@ def _detecteur() -> Any:
 
 
 def detect_faces(rgb: np.ndarray) -> list[Boite]:
-    """Toutes les boîtes de visages détectées, bornées aux dimensions de l'image."""
+    """Boîtes des visages détectés avec une confiance suffisante, bornées à l'image.
+
+    Les détections de faible confiance (score dlib < visage_score_detection_min) sont
+    ignorées : sinon un faux positif (motif, arrière-plan) fait refuser une photo valide
+    pour « plusieurs visages ».
+    """
     h, w = rgb.shape[:2]
-    rects = _detecteur()(rgb, settings.visage_surechantillonnage)
+    rects, scores, _ = _detecteur().run(rgb, settings.visage_surechantillonnage, 0.0)
     return [
         (max(r.top(), 0), min(r.right(), w), min(r.bottom(), h), max(r.left(), 0))
-        for r in rects
+        for r, score in zip(rects, scores, strict=True)
+        if score >= settings.visage_score_detection_min
     ]
 
 
