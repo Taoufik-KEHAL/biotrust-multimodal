@@ -37,3 +37,6 @@ tests/fixtures/*
 .DS_Store
 Thumbs.db
 !tests/fixtures/download.py
+
+# Résultats d'évaluation (courbes PNG refusées par la CI : elles vont dans le rapport)
+evaluation/resultats_*/
