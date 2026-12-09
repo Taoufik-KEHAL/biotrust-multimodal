@@ -5,3 +5,5 @@ python-multipart>=0.0.9
 cryptography>=43.0
 bcrypt>=4.1
 numpy>=1.26
+opencv-python-headless>=4.8   # visage (P1) : décodage, redimensionnement, netteté
+dlib-bin>=19.24               # visage (P1) : détecteur HOG et vecteur 128D, roue précompilée
