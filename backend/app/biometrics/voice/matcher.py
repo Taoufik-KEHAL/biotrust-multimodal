@@ -30,3 +30,13 @@ class VoiceModality:
 
     def score(self, reference: np.ndarray, candidat: np.ndarray) -> float:
         return compare(candidat, reference)
+
+
+def verifier_voix(chemin_audio, empreinte_stockee):
+    """Adaptateur pour api/routes_access.py (P3).
+
+    empreinte_stockee : vecteur déchiffré (liste JSON). Lève AcquisitionError si l'audio
+    est inexploitable.
+    """
+    candidat = _extract(chemin_audio)
+    return {"score": compare(candidat, empreinte_stockee)}

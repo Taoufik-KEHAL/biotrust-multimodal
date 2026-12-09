@@ -10,8 +10,8 @@ Cas d'usage : contrôle d'accès biométrique (visage + voix) aux zones d'un lab
 
 ## P2 : Modalité voix, fusion et décision
 
-- `backend/app/biometrics/voice/` : `preprocess.py` (16 kHz), `quality.py`, `embedder.py` (MFCC), `matcher.py` (cosinus)
-- `backend/app/decision/fusion.py` (0.6 visage + 0.4 voix) et `policy.py` (zone + rôle + facteurs)
+- `backend/app/biometrics/voice/` : `preprocess.py` (16 kHz), `quality.py`, `embedder.py` (empreinte ECAPA), `matcher.py` (cosinus)
+- `backend/app/decision/fusion.py` (0.6 visage + 0.4 voix) et `policy.py` (zones A et B, rôles, facteurs : **source unique des règles**)
 - `evaluation/eval_voice.py`, `evaluation/eval_fusion.py` : apport de la fusion vs modalités seules
 
 ## P3 : API, sécurité, stockage, audit

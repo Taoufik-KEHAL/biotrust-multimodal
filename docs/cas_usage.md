@@ -1,7 +1,7 @@
 # Cas d'usage : contrôle d'accès biométrique dans un laboratoire pharmaceutique
 
-> **Statut : proposition à valider en groupe.** Les choix marqués **[À valider]** sont des
-> propositions de P4 : à confirmer ou modifier avant que les modules en dépendent.
+> **Statut : aligné sur le code** (`backend/app/decision/policy.py`, source unique des zones,
+> rôles et facteurs). Toute modification des zones ou des rôles se fait d'abord dans ce fichier.
 
 ## 1. Contexte et finalité
 
@@ -18,50 +18,37 @@ Toute réutilisation des données biométriques pour une autre finalité est exc
 
 ## 2. Ressources protégées et niveaux de sensibilité
 
-**[À valider]** : 4 zones, du moins au plus sensible.
+Deux zones, définies dans `decision/policy.py` (`ZONES`) :
 
-| Zone | Ressource protégée | Sensibilité | Authentification exigée |
-|------|--------------------|-------------|-------------------------|
-| Z1 Bureaux | Espaces administratifs | Faible | Méthode non biométrique (identifiant + mot de passe) |
-| Z2 Production | Lignes de fabrication | Moyenne | Visage (1 modalité) |
-| Z3 Contrôle qualité / R&D | Échantillons, formules, résultats d'analyses | Élevée | Visage + voix (fusion) |
-| Z4 Stock sensible | Substances à usage réglementé, matières premières critiques | Très élevée | Visage + voix (fusion, seuil renforcé) + rôle explicitement habilité |
+| Zone | Ressource protégée | Sensibilité | Authentification exigée | Seuil |
+|------|--------------------|-------------|-------------------------|-------|
+| **A — Magasin** | Stock de matières premières et de produits finis | Élevée | Visage + mot de passe (2 facteurs) | 0,5 sur le score visage |
+| **B — Laboratoire** | Contrôle qualité, R&D : échantillons, formules, résultats | Très élevée | Visage + voix (fusion 0,6 / 0,4) | 0,5 sur le score fusionné |
 
-**Principe :** l'exigence d'authentification croît avec la sensibilité. La biométrie n'est
-utilisée que là où elle est justifiée (Z2 à Z4). Z1 n'en a pas besoin.
+**Principe :** chaque zone exige deux facteurs indépendants. En zone A, un facteur biométrique et
+un facteur de connaissance ; en zone B, deux modalités biométriques fusionnées.
 
-**[À valider]** : seuils de fusion par zone, à calibrer avec les résultats FAR / FRR / EER de P1 et P2.
-
-| Zone | Seuil de décision | Objectif |
-|------|-------------------|----------|
-| Z2 | seuil standard | équilibre FAR / FRR |
-| Z3 | seuil élevé | réduire le FAR |
-| Z4 | seuil le plus élevé | FAR minimal, quitte à augmenter le FRR (repli sur méthode alternative + contrôle humain) |
+Les seuils sont **provisoires** : ils seront fixés à partir des résultats FAR / FRR / EER de
+`evaluation/eval_face.py`, `eval_voice.py` et `eval_fusion.py`.
 
 ## 3. Acteurs
 
-| Acteur | Description | Rôle RBAC |
-|--------|-------------|-----------|
-| Employé administratif | Accède aux bureaux | `administratif` |
-| Opérateur de production | Accède à la production | `operateur` |
-| Technicien / analyste qualité | Accède au contrôle qualité | `technicien` |
-| Pharmacien responsable | Responsable de la conformité pharmaceutique, accès à toutes les zones | `pharmacien` |
-| Agent d'enrôlement (RH / sécurité) | Enrôle, met à jour, suspend, révoque les identités | `enroleur` |
-| Administrateur système | Gère la plateforme, **sans accès aux descripteurs ni aux zones** | `admin` |
-| Auditeur / DPO | Consulte le journal d'audit, en lecture seule | `auditeur` |
+| Acteur | Description | Rôle (`policy.py`) | Zone A | Zone B |
+|--------|-------------|--------------------|--------|--------|
+| Magasinier | Gère le stock | `magasinier` | ✅ | ❌ |
+| Chimiste | Analyses, contrôle qualité, R&D | `chimiste` | ❌ | ✅ |
+| Responsable | Pharmacien responsable de la conformité | `responsable` | ✅ | ✅ |
+| Agent d'enrôlement | Enrôle et révoque les identités | `enroleur` | ❌ | ❌ |
+| Auditeur | Consulte le journal d'audit | `auditeur` | ❌ | ❌ |
 
-**[À valider]** : matrice rôles x zones (implémentée par P3 dans `security/rbac.py`).
+Le RBAC s'applique à deux niveaux :
+- **zones** (`decision/policy.py`) : un rôle non autorisé est refusé même avec une biométrie
+  valide (`role_non_autorise`) ;
+- **actions d'administration** (`security/auth.py`) : enrôler et révoquer exigent le rôle
+  `enroleur`, consulter le journal exige `auditeur`, avec un jeton signé obtenu par connexion.
 
-| Rôle | Z1 | Z2 | Z3 | Z4 |
-|------|----|----|----|----|
-| `administratif` | ✅ | ❌ | ❌ | ❌ |
-| `operateur` | ✅ | ✅ | ❌ | ❌ |
-| `technicien` | ✅ | ✅ | ✅ | ❌ |
-| `pharmacien` | ✅ | ✅ | ✅ | ✅ |
-| `enroleur`, `admin`, `auditeur` | ✅ | ❌ | ❌ | ❌ |
-
-Séparation des pouvoirs : celui qui enrôle n'est pas celui qui audite, et l'administrateur
-technique n'a pas accès aux zones sensibles.
+**Séparation des pouvoirs :** l'enrôleur ne lit pas le journal, l'auditeur n'enrôle pas, et les
+comptes d'administration n'ont accès à aucune zone.
 
 ## 4. Justification du recours à la biométrie
 
@@ -74,7 +61,7 @@ technique n'a pas accès aux zones sensibles.
 | Badge + code | Meilleur, mais reste transmissible volontairement |
 | Gardien humain | Coûteux, non continu, erreurs, traçabilité limitée |
 
-### Pourquoi la biométrie dans les zones Z2 à Z4
+### Pourquoi la biométrie dans les zones A et B
 
 - Elle lie l'accès à **la personne**, pas à un objet ou un secret transmissible.
 - Le risque de **délégation volontaire** (prêter son badge à un collègue) est réel et grave
@@ -90,22 +77,22 @@ technique n'a pas accès aux zones sensibles.
 
 ### Nécessité et proportionnalité
 
-- La biométrie est **limitée aux zones sensibles**. Z1 reste non biométrique.
+- La biométrie est **limitée aux zones sensibles** (magasin et laboratoire).
 - **Vérification 1:1 uniquement** : l'employé déclare son identité, le système compare avec sa
   seule référence. Pas d'identification 1:N, qui reviendrait à chercher n'importe qui dans la base.
 - **Aucune image ni aucun enregistrement conservé** : seuls les descripteurs, chiffrés, sont stockés.
-- **Méthode alternative non biométrique toujours disponible** (voir section 6).
+- **Le prototype n'acquiert aucune donnée en direct** (ni caméra ni micro) : il utilise
+  uniquement des jeux de données publiés pour la recherche (LFW, LibriSpeech).
 
 ## 5. Cycle de vie de l'identité numérique
 
 | Étape | Déclencheur | Acteur | Effet sur les données |
 |-------|-------------|--------|-----------------------|
-| **Enrôlement** | Arrivée de l'employé, après information écrite | `enroleur` | Capture visage + voix, contrôle qualité, extraction, **suppression immédiate des données brutes**, stockage chiffré des descripteurs |
+| **Enrôlement** | Arrivée de l'employé, après information écrite | Agent d'enrôlement | Capture visage + voix, contrôle qualité, extraction, **suppression immédiate des données brutes**, stockage chiffré des descripteurs |
 | **Authentification** | Demande d'accès à une zone | Employé | Comparaison 1:1, score, fusion, décision |
 | **Autorisation** | Après authentification réussie | Système | Vérification rôle x zone (RBAC) |
-| **Mise à jour** | Changement d'apparence, échecs répétés | `enroleur` | Nouvel enrôlement, l'ancienne référence est supprimée |
-| **Suspension** | Absence longue, enquête interne | `enroleur` | Accès bloqué, descripteurs conservés |
-| **Révocation** | Départ de l'employé, demande d'effacement | `enroleur` | **Suppression définitive** des descripteurs (`DELETE /employe/{id}`) |
+| **Mise à jour** | Changement d'apparence, échecs répétés | Agent d'enrôlement | Révocation puis nouvel enrôlement |
+| **Révocation** | Départ de l'employé, demande d'effacement | Agent d'enrôlement | Compte désactivé et **descripteurs supprimés** (`DELETE /employe/{id}`) |
 
 Chaque étape est enregistrée dans le journal d'audit.
 
@@ -115,21 +102,22 @@ Chaque étape est enregistrée dans le journal d'audit.
 
 1. **Enrôlement :** l'agent d'enrôlement crée l'employé, capture le visage et la voix. Le contrôle
    qualité est validé, les descripteurs sont chiffrés puis stockés, et l'événement est journalisé.
-2. **Accès autorisé :** un technicien demande l'accès à Z3. Le système délivre un nonce, capture le
-   visage et la voix, calcule la fusion au-dessus du seuil de Z3 et vérifie le rôle : accès accordé
-   et journalisé.
-3. **Audit :** l'auditeur consulte le journal des accès à Z4 sur une période.
+2. **Accès au laboratoire (zone B) :** un chimiste demande l'accès. Le système délivre un nonce,
+   compare le visage et la voix à ses références, fusionne les scores et vérifie le rôle :
+   accès accordé et journalisé.
+3. **Accès au magasin (zone A) :** un magasinier présente son visage et saisit son mot de passe.
+4. **Audit :** consultation du journal des enrôlements, tentatives et révocations.
 
 ### Scénarios dégradés
 
 | Situation | Réponse du système |
 |-----------|--------------------|
-| Échantillon de mauvaise qualité (flou, bruit, visage absent) | Refus d'extraction, nouvelle capture demandée (3 essais max **[À valider]**) |
-| Score sous le seuil | Accès refusé, motif générique affiché, tentative journalisée |
-| Rôle non autorisé pour la zone | Accès refusé même si la biométrie est valide |
-| Nonce expiré ou déjà utilisé | Requête rejetée (tentative de rejeu), journalisée |
-| Échecs répétés | Blocage temporaire du compte et alerte **[À valider : seuil]** |
-| Biométrie impossible (blessure, extinction de voix, refus) | **Méthode alternative** : identifiant + mot de passe, puis validation par le pharmacien responsable pour Z3 et Z4 |
+| Échantillon inexploitable (aucun visage, plusieurs visages, flou, audio trop court ou saturé) | Refus (400), nouvelle capture demandée, tentative journalisée |
+| Score sous le seuil | Accès refusé (`score_insuffisant`), tentative journalisée |
+| Rôle non autorisé pour la zone | Accès refusé même si la biométrie est valide (`role_non_autorise`) |
+| Mot de passe faux (zone A) | Accès refusé (`mot_de_passe_invalide`) |
+| Nonce inventé, expiré, déjà utilisé ou demandé pour une autre personne ou zone | Requête rejetée (403, tentative de rejeu), journalisée |
+| Biométrie impossible (blessure, extinction de voix, refus) | Procédure manuelle sous le contrôle du responsable (méthode alternative à implémenter, voir section 10) |
 | Panne du système | Procédure manuelle sous contrôle humain, consignée hors système |
 
 ## 7. Risques
@@ -138,23 +126,23 @@ Chaque étape est enregistrée dans le journal d'audit.
 |--------|---------|------------------------|
 | Attaque par présentation | Photo, vidéo ou enregistrement de la voix | Deux modalités, contrôle qualité ; détection du vivant mentionnée comme limite |
 | Usurpation d'identité | Un employé tente de passer pour un autre | Vérification 1:1, seuils par zone, journalisation |
-| Rejeu | Réutilisation d'une requête capturée | Nonce à usage unique et durée limitée (`security/anti_replay.py`) |
+| Rejeu | Réutilisation d'une requête capturée | Nonce délivré par le serveur, à usage unique, lié à l'employé et à la zone, valable 60 s (`security/anti_replay.py`) |
 | Vol de la base | Accès à `bio.db` | Descripteurs chiffrés (Fernet), pseudonymisation, clé séparée |
-| Élévation de privilèges | Accès à une zone non autorisée | RBAC, séparation des pouvoirs |
+| Élévation de privilèges | Accès à une zone ou à une action non autorisée | RBAC des zones (`policy.py`) et des actions (jeton JWT, `auth.py`) |
 | Biais | Taux d'erreur plus élevés pour certains groupes (âge, genre, accent, teint) | Évaluation par sous-groupes si les données le permettent ; limite documentée |
-| Détournement de finalité | Utiliser les accès pour surveiller la présence | Finalité unique écrite, accès au journal limité à l'auditeur |
+| Détournement de finalité | Utiliser les accès pour surveiller la présence | Finalité unique écrite ; journal réservé au rôle `auditeur` |
 
 Détail complet : `docs/analyse_risques.md`.
 
 ## 8. Données personnelles traitées
 
-| Catégorie | Exemples | Localisation | Conservation **[À valider]** |
-|-----------|----------|--------------|------------------------------|
-| Identification | Identifiant pseudonymisé, nom, rôle | Base SQLite (`bio.db`) | Durée du contrat |
-| Données biométriques brutes | Photo du visage, enregistrement vocal | Mémoire uniquement, pendant l'extraction | **Aucune conservation** : supprimées après extraction |
-| Descripteurs biométriques | Vecteur visage 128D, vecteur MFCC | Base SQLite, **chiffrés** | Jusqu'à la révocation, **suppression au départ** de l'employé |
-| Authentifiant alternatif | Mot de passe | Base SQLite, **haché (bcrypt)** | Durée du contrat |
-| Journal d'audit | Horodatage, identifiant pseudonymisé, zone, décision | Base SQLite | 6 mois, puis suppression |
+| Catégorie | Exemples | Localisation | Conservation |
+|-----------|----------|--------------|--------------|
+| Identification | Identifiant, nom, rôle | Base SQLite (`bio.db`), table `employes` | Durée du contrat |
+| Données biométriques brutes | Photo du visage, enregistrement vocal | Fichier temporaire pendant l'extraction | **Aucune conservation** : supprimé dès l'extraction terminée (`finally`) |
+| Descripteurs biométriques | Vecteur visage 128D (dlib), empreinte vocale ECAPA | Base SQLite, **chiffrés (Fernet)** | Jusqu'à la révocation, **supprimés au départ** de l'employé |
+| Authentifiant | Mot de passe (zone A, comptes d'administration) | Base SQLite, **haché (bcrypt)** | Durée du contrat |
+| Journal d'audit | Horodatage, identifiant, zone, résultat, motif | Base SQLite, table `logs` | 6 mois, puis suppression (à automatiser) |
 
 Les données ne quittent pas le serveur du laboratoire : aucun transfert vers un tiers ni à l'étranger.
 
@@ -165,12 +153,13 @@ Les données ne quittent pas le serveur du laboratoire : aucun transfert vers un
 - Les données biométriques sont des données personnelles **particulièrement sensibles**. Leur
   traitement nécessite une **autorisation préalable de la CNDP**, à demander avant tout déploiement réel.
 - **Finalité déterminée et légitime** : contrôle d'accès aux zones sensibles (section 1).
-- **Proportionnalité et minimisation** : biométrie limitée à Z2 à Z4, vérification 1:1,
+- **Proportionnalité et minimisation** : biométrie limitée aux zones sensibles, vérification 1:1,
   aucune donnée brute conservée (sections 4 et 8).
 - **Information des personnes** : notice écrite remise avant l'enrôlement (finalité, données,
   durée de conservation, droits).
-- **Droits des personnes** : accès, rectification et opposition. Le droit d'opposition est
-  rendu effectif par la méthode alternative non biométrique.
+- **Droits des personnes** : accès, rectification et opposition. Le droit à l'effacement est
+  assuré par la révocation ; le droit d'opposition suppose une méthode alternative non
+  biométrique, encore à implémenter.
 - **Sécurité** : chiffrement, contrôle d'accès, journalisation (section 7).
 - **Durées de conservation limitées** (section 8).
 
@@ -195,11 +184,20 @@ traitait des données de personnes situées dans l'Union européenne.
   être mesuré et documenté.
 - **Pas de surveillance** : le journal sert à la sécurité, jamais à l'évaluation des employés.
 
-## 10. Décisions à prendre en groupe
+## 10. Décisions prises et points ouverts
 
-- [ ] Les 4 zones et leurs exigences d'authentification (section 2)
-- [ ] La matrice rôles x zones (section 3) : P3 l'implémente dans `rbac.py`
-- [ ] Les seuils par zone (section 2) : P1 et P2 les calibrent avec FAR / FRR / EER
-- [ ] Le nombre d'essais et le seuil de blocage (section 6)
-- [ ] Les durées de conservation (section 8)
-- [ ] La méthode alternative : mot de passe seul, ou mot de passe + validation humaine pour Z3 et Z4 (section 6)
+Décidé (dans le code) :
+
+- [x] Deux zones : A (visage + mot de passe) et B (visage + voix), dans `decision/policy.py`
+- [x] Trois rôles : `magasinier`, `chimiste`, `responsable`
+- [x] Fusion pondérée 0,6 visage / 0,4 voix
+- [x] Vérification 1:1 uniquement, descripteurs chiffrés, données brutes supprimées après extraction
+- [x] Anti-rejeu : nonce délivré par le serveur, usage unique, lié à l'employé et à la zone
+- [x] Authentification (JWT) et RBAC des actions d'administration : rôles `enroleur` et `auditeur`
+
+Ouvert :
+
+- [ ] Seuils définitifs par zone, à partir de FAR / FRR / EER (P1, P2)
+- [ ] Blocage temporaire après plusieurs échecs (connexion et vérification)
+- [ ] Méthode alternative non biométrique pour les personnes qui ne peuvent pas ou ne veulent pas utiliser la biométrie
+- [ ] Purge automatique du journal après 6 mois

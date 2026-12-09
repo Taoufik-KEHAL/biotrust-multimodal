@@ -1,0 +1,6 @@
+# Modèles d'apprentissage profond (voix, P2) : lourds, installés à part.
+# Non installés par la CI : les tests unitaires remplacent le modèle par un modèle simulé.
+#   pip install -r backend/requirements-models.txt
+torch>=2.2
+torchaudio>=2.2
+speechbrain>=1.0

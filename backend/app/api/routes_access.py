@@ -24,6 +24,11 @@ def _sauvegarder_fichier_temporaire(upload: UploadFile, suffix: str) -> str:
     return chemin
 
 
+def _echantillon_inexploitable(id: str, zone: str, modalite: str) -> HTTPException:
+    log_evenement(id, "tentative", zone, "refus", f"{modalite}_inexploitable")
+    return HTTPException(status_code=400, detail=f"Échantillon {modalite} inexploitable")
+
+
 @router.post("/verify", response_model=VerifyReponse)
 def verify(
     id: str = Form(...),
@@ -34,33 +39,43 @@ def verify(
     password: str = Form(None),
 ) -> VerifyReponse:
     """Vérifie l'identité et prend la décision d'accès."""
+    from app.biometrics.face.detector import FaceError
+    from app.biometrics.voice.quality import AcquisitionError
 
     # 1. Anti-rejeu
-    if not verifier_nonce(nonce):
+    if not verifier_nonce(nonce, id, zone):
         log_evenement(id, "tentative", zone, "refus", "nonce_invalide")
         raise HTTPException(status_code=403, detail="Requête rejouée ou nonce expiré")
 
-    # 2. Récupération employé
+    # 2. Zone connue ?
+    facteurs = get_niveau_auth(zone)
+    if not facteurs:
+        log_evenement(id, "tentative", zone, "refus", "zone_inconnue")
+        raise HTTPException(status_code=400, detail="Zone inconnue")
+
+    # 3. Récupération employé
     employe = get_employe(id)
-    if employe is None or not employe["actif"]:
+    if employe is None or not employe["actif"] or employe["encoding_visage_chiffre"] is None:
+        # Même réponse pour un compte inconnu, révoqué ou sans référence biométrique
+        # (compte d'administration) : ne révèle pas quels comptes existent.
         log_evenement(id, "tentative", zone, "refus", "employe_inconnu_ou_inactif")
         raise HTTPException(status_code=404, detail="Employé inconnu ou inactif")
 
-    facteurs = get_niveau_auth(zone)
     scores = {}
 
-    # 3. Vérification Visage (P1)
+    # 4. Vérification visage (P1)
     chemin_image = _sauvegarder_fichier_temporaire(image, ".jpg")
     try:
         from app.biometrics.face.matcher import verifier_visage
 
         encoding_stocke = dechiffrer_vecteur(employe["encoding_visage_chiffre"])
-        res_visage = verifier_visage(chemin_image, encoding_stocke)
-        scores["visage"] = res_visage["score"]
+        scores["visage"] = verifier_visage(chemin_image, encoding_stocke)["score"]
+    except FaceError as exc:
+        raise _echantillon_inexploitable(id, zone, "visage") from exc
     finally:
         os.remove(chemin_image)
 
-    # 4. Vérification Voix (P2)
+    # 5. Vérification voix (P2)
     if "voix" in facteurs:
         if audio is None:
             raise HTTPException(status_code=400, detail="Audio requis pour cette zone")
@@ -68,36 +83,36 @@ def verify(
         try:
             from app.biometrics.voice.matcher import verifier_voix
 
-            mfcc_stocke = dechiffrer_vecteur(employe["mfcc_voix_chiffre"])
-            res_voix = verifier_voix(chemin_audio, mfcc_stocke)
-            scores["voix"] = res_voix["score"]
+            empreinte_stockee = dechiffrer_vecteur(employe["mfcc_voix_chiffre"])
+            scores["voix"] = verifier_voix(chemin_audio, empreinte_stockee)["score"]
+        except AcquisitionError as exc:
+            raise _echantillon_inexploitable(id, zone, "voix") from exc
         finally:
             os.remove(chemin_audio)
 
-    # 5. Vérification Mot de passe (Zone A)
+    # 6. Vérification mot de passe
     password_ok = None
     if "mot_de_passe" in facteurs:
         if password is None:
             raise HTTPException(status_code=400, detail="Mot de passe requis")
         password_ok = verifier_password(password, employe["password_hash"])
 
-    # 6. Décision (P2)
+    # 7. Décision (P2) : zone + rôle + facteurs
     from app.decision.policy import decide
 
     decision = decide(
         role=employe["role"],
-        status="actif",
+        statut="actif",
         zone=zone,
         scores=scores,
-        liveness_ok=True,
         password_ok=password_ok,
     )
 
-    # 7. Log
+    # 8. Journal
     resultat = "succes" if decision.granted else "refus"
     log_evenement(id, "tentative", zone, resultat, decision.reason)
 
-    # 8. Retour au format de P4
+    # 9. Réponse au frontend (P4)
     return VerifyReponse(
         acces_accorde=decision.granted,
         score_visage=scores.get("visage"),
