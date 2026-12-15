@@ -46,7 +46,7 @@ python scripts/creer_admin.py --id admin_audit --role auditeur   # consulter le 
 ```
 
 Dans le frontend, connectez-vous dans la barre latérale avant d'enrôler ou de consulter le journal.
-Pour une démonstration sans modèles, activez le **mode démo** dans le frontend (scores simulés).
+Pour une démonstration sans modèles, lancez le frontend en **mode démo** : `BIOTRUST_DEMO=1 streamlit run frontend/app.py` (scores simulés).
 
 ## Exécution
 
