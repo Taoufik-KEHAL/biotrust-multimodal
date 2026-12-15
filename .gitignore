@@ -40,3 +40,5 @@ Thumbs.db
 
 # Résultats d'évaluation (courbes PNG refusées par la CI : elles vont dans le rapport)
 evaluation/resultats_*/
+evaluation/results/
+evaluation/datasets/
