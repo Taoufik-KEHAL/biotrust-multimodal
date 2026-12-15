@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 import streamlit as st
-from api_client import ApiClient
+from api_client import ZONES_DEMO, ApiClient
 
 # Jeux de données de test générés par tests/fixtures/download.py (exclus de Git).
 FIXTURES = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
@@ -91,8 +91,12 @@ def echantillons(sujet: str) -> list[int]:
     return sorted(numeros)
 
 
-def capture(cle: str, echantillon_defaut: int) -> tuple[bytes | None, bytes | None]:
+def capture(cle: str, echantillon_defaut: int,
+            avec_voix: bool = True) -> tuple[bytes | None, bytes | None]:
     """Renvoie (visage, voix) depuis le jeu de test ou des fichiers importés.
+
+    avec_voix=False (zone A) : seul le visage est demandé et la voix vaut None ; aucun champ
+    audio n'est affiché.
 
     Pas de capture en direct (caméra, micro) : le prototype ne traite jamais les données
     biométriques réelles des personnes présentes (Privacy by Design, minimisation).
@@ -111,15 +115,21 @@ def capture(cle: str, echantillon_defaut: int) -> tuple[bytes | None, bytes | No
         chemin_voix = FIXTURES / "voix" / sujet / f"{numero}.wav"
         c1, c2 = st.columns([1, 2])
         c1.image(str(chemin_visage), width=120)
-        c2.audio(str(chemin_voix))
-        st.caption(f"{sujet} : visage LFW + voix LibriSpeech (sujet virtuel), "
-                   f"échantillon {numero}. Voir tests/fixtures/sujets.csv.")
-        return chemin_visage.read_bytes(), chemin_voix.read_bytes()
+        if avec_voix:
+            c2.audio(str(chemin_voix))
+            st.caption(f"{sujet} : visage LFW + voix LibriSpeech (sujet virtuel), "
+                       f"échantillon {numero}. Voir tests/fixtures/sujets.csv.")
+            return chemin_visage.read_bytes(), chemin_voix.read_bytes()
+        st.caption(f"{sujet} : visage LFW, échantillon {numero}.")
+        return chemin_visage.read_bytes(), None
 
     if not sujets:
         st.caption("Jeu de test absent : lancez `python tests/fixtures/download.py`.")
     photo = st.file_uploader("Photo du visage", type=["jpg", "jpeg", "png"], key=f"{cle}_img")
-    audio = st.file_uploader("Enregistrement de la voix (.wav)", type=["wav"], key=f"{cle}_wav")
+    audio = None
+    if avec_voix:
+        audio = st.file_uploader("Enregistrement de la voix (.wav)", type=["wav"],
+                                 key=f"{cle}_wav")
     return (photo.getvalue() if photo else None, audio.getvalue() if audio else None)
 
 
@@ -172,14 +182,24 @@ with onglet_acces:
     acc_id = col1.text_input("Identifiant employé", key="acc_id", placeholder="ex. sujet_01")
     zone = col2.selectbox("Zone", list(ZONES), format_func=ZONES.get, key="acc_zone")
 
-    acc_visage, acc_voix = capture("acc", echantillon_defaut=2)
+    # Champs affichés selon la politique de la zone (copie de decision/policy.py).
+    politique = ZONES_DEMO[zone]
+    exige_voix = "voix" in politique["poids"]
+    exige_mdp = politique["mot_de_passe"]
+    facteurs = ["visage", *(["voix"] if exige_voix else []),
+                *(["mot de passe"] if exige_mdp else [])]
+    st.info(f"Facteurs exigés : {' + '.join(facteurs)} — rôles autorisés : "
+            f"{', '.join(sorted(politique['roles']))}", icon="🔐")
+
+    acc_visage, acc_voix = capture("acc", echantillon_defaut=2, avec_voix=exige_voix)
     if sujets_de_test():
         st.caption("Authentique : même sujet que l'identifiant, échantillon 2 à 5. "
                    "Imposteur : choisissez un autre sujet.")
     acc_mdp = None
-    if zone == "A":
+    if exige_mdp:
         acc_mdp = st.text_input("Mot de passe", type="password", key="acc_mdp")
-    pret = bool(acc_id and acc_visage and (acc_mdp if zone == "A" else acc_voix))
+    pret = bool(acc_id and acc_visage and (acc_voix or not exige_voix)
+                and (acc_mdp or not exige_mdp))
 
     if st.button("Vérifier", type="primary", disabled=not pret, key="acc_btn"):
         ch = client.challenge(acc_id, zone)
