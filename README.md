@@ -1,8 +1,7 @@
 # biotrust-multimodal
 
 Système de contrôle d'accès biométrique multimodal (**visage + voix**) pour un laboratoire
-pharmaceutique. Projet final du module **Confiance Numérique et Accès Biométrique**,
-Master SDIA, ENSET Mohammedia.
+pharmaceutique.
 
 ## Architecture
 
