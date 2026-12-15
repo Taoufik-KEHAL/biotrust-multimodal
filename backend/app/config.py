@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     visage_score_detection_min: float = 0.5  # confiance HOG minimale (écarte les faux positifs)
     visage_cote_max_image: int = 1280  # les grandes photos sont réduites avant détection
     visage_taille_min: int = 80  # côté minimal du visage, en pixels
-    visage_nettete_min: float = 60.0  # variance du Laplacien sur le visage recadré
+    visage_nettete_min: float = 20.0  # variance du Laplacien, calibré sur LFW (eval_face.py)
     visage_luminosite_min: float = 60.0  # moyenne des niveaux de gris (0-255)
     visage_luminosite_max: float = 200.0
     visage_jitters: int = 1  # ré-échantillonnages pour le vecteur 128D (1 = rapide)
